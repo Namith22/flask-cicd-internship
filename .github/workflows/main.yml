@@ -1,0 +1,62 @@
+name: CI/CD Pipeline with Slack
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  build-test-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout Code
+      uses: actions/checkout@v3
+
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.10'
+
+    - name: Install dependencies
+      run: pip install -r requirements.txt
+
+    - name: Notify Slack - Build Started
+      uses: slackapi/slack-github-action@v1.24.0
+      with:
+        payload: '{"text":"🚧 CI/CD Pipeline started for commit ${{ github.sha }}"}'
+      env:
+        SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+
+    - name: Run tests
+      run: pytest
+
+    - name: Login to Docker Hub
+      uses: docker/login-action@v3
+      with:
+        username: ${{ secrets.DOCKER_USERNAME }}
+        password: ${{ secrets.DOCKER_PASSWORD }}
+
+    - name: Build and push Docker image
+      uses: docker/build-push-action@v5
+      with:
+        push: true
+        tags: namith22/flask-cicd-internship:latest
+
+    - name: Trigger Render Deploy Hook
+      run: curl -X POST ${{ secrets.RENDER_DEPLOY_HOOK }}
+
+    - name: Notify Slack - Success
+      if: success()
+      uses: slackapi/slack-github-action@v1.24.0
+      with:
+        payload: '{"text":"✅ CI/CD Pipeline succeeded for commit ${{ github.sha }}"}'
+      env:
+        SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+
+    - name: Notify Slack - Failure
+      if: failure()
+      uses: slackapi/slack-github-action@v1.24.0
+      with:
+        payload: '{"text":"❌ CI/CD Pipeline failed for commit ${{ github.sha }}"}'
+      env:
+        SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
